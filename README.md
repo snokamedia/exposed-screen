@@ -39,7 +39,5 @@ npm run size       # gzip bundle budget (40 KB)
 npm run test:e2e   # Playwright smoke on the built page
 ```
 
-The built site also includes `firefox-debug.html`, a raw capture page for checking screen and window values across browsers.
-
 ## Additional Credits:
 [Phosphor Icons](https://phosphoricons.com/) (MIT, inlined SVG, no webfont)
