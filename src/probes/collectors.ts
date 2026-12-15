@@ -1,5 +1,5 @@
 import { safeProbe } from "../lib/safe.js";
-import { actualViewportSize } from "./heuristics.js";
+import { actualViewportSize, resolveDisplayOrigin } from "./heuristics.js";
 import type { ScreenProps, WindowProps } from "./types.js";
 
 export function collectWindowProps(): WindowProps {
@@ -29,13 +29,21 @@ export function collectWindowProps(): WindowProps {
 }
 
 export function collectScreenProps(): ScreenProps {
-	// availLeft/availTop are non-standard (Firefox); absent elsewhere.
+	// Firefox exposes screen.left/top for the current display and reports
+	// availLeft/availTop as local insets. Chromium exposes global
+	// availLeft/availTop and no screen.left/top on Screen.
 	const screenExt = window.screen as Screen & {
 		availLeft?: number;
 		availTop?: number;
+		left?: number;
+		top?: number;
 	};
-	const availLeft = safeProbe(() => screenExt.availLeft ?? 0, 0);
-	const availTop = safeProbe(() => screenExt.availTop ?? 0, 0);
+	const finiteOrNull = (value: unknown): number | null =>
+		typeof value === "number" && Number.isFinite(value) ? value : null;
+	const availLeft = safeProbe(() => finiteOrNull(screenExt.availLeft), null);
+	const availTop = safeProbe(() => finiteOrNull(screenExt.availTop), null);
+	const displayLeft = safeProbe(() => finiteOrNull(screenExt.left), null);
+	const displayTop = safeProbe(() => finiteOrNull(screenExt.top), null);
 	const initialLeft = safeProbe(
 		() => window.screenLeft ?? window.screenX ?? 0,
 		0,
@@ -44,6 +52,18 @@ export function collectScreenProps(): ScreenProps {
 		() => window.screenTop ?? window.screenY ?? 0,
 		0,
 	);
+	const { originLeft, originTop } = resolveDisplayOrigin({
+		initialLeft,
+		initialTop,
+		outerWidth: window.outerWidth,
+		outerHeight: window.outerHeight,
+		width: window.screen.width,
+		height: window.screen.height,
+		availLeft,
+		availTop,
+		displayLeft,
+		displayTop,
+	});
 	return {
 		availWidth: window.screen.availWidth,
 		availHeight: window.screen.availHeight,
@@ -54,9 +74,13 @@ export function collectScreenProps(): ScreenProps {
 		initialLeft,
 		initialTop,
 		availLeft,
-		compLeft: initialLeft - availLeft,
+		compLeft: initialLeft - originLeft,
 		availTop,
-		compTop: initialTop - availTop,
+		compTop: initialTop - originTop,
+		displayLeft,
+		displayTop,
+		originLeft,
+		originTop,
 		colorDepth: window.screen.colorDepth,
 		pixelDepth: window.screen.pixelDepth,
 		orientation: safeProbe(

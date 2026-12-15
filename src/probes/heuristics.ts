@@ -21,55 +21,125 @@ export function actualViewportSize(
 	};
 }
 
+function resolveOriginAxis(
+	windowPos: number,
+	windowSize: number,
+	screenSize: number,
+	avail: number | null,
+	display: number | null,
+): number {
+	const candidates: number[] = [];
+	// Firefox exposes screen.left/top as the current display origin and
+	// availLeft/availTop as local insets. Chromium exposes only the global
+	// availLeft/availTop. Prefer the interpretation whose display contains
+	// the window center, since browsers pick the current screen that way.
+	if (display !== null && avail !== null)
+		candidates.push(display + avail, avail);
+	if (display !== null) candidates.push(display);
+	if (avail !== null) candidates.push(avail);
+	candidates.push(0);
+	const unique = [...new Set(candidates)];
+	const center = windowPos + (windowSize > 0 ? windowSize / 2 : 0);
+	const inside = unique.find(
+		(origin) => center >= origin && center < origin + Math.max(screenSize, 0),
+	);
+	if (inside !== undefined) return inside;
+	// No usable origin. Approximate by keeping a display-sized window inside
+	// the current screen so the diagram stays attached.
+	const maxLocal = Math.max(0, screenSize - windowSize);
+	const local = Math.min(Math.max(windowPos, 0), maxLocal);
+	return windowPos - local;
+}
+
+export function resolveDisplayOrigin(input: {
+	initialLeft: number;
+	initialTop: number;
+	outerWidth: number;
+	outerHeight: number;
+	width: number;
+	height: number;
+	availLeft: number | null;
+	availTop: number | null;
+	displayLeft: number | null;
+	displayTop: number | null;
+}): { originLeft: number; originTop: number } {
+	return {
+		originLeft: resolveOriginAxis(
+			input.initialLeft,
+			input.outerWidth,
+			input.width,
+			input.availLeft,
+			input.displayLeft,
+		),
+		originTop: resolveOriginAxis(
+			input.initialTop,
+			input.outerHeight,
+			input.height,
+			input.availTop,
+			input.displayTop,
+		),
+	};
+}
+
 export function detectExtendedDisplay(
 	screen: Pick<
 		ScreenProps,
-		"availTop" | "availLeft" | "initialLeft" | "initialTop" | "width" | "height"
+		| "originLeft"
+		| "originTop"
+		| "initialLeft"
+		| "initialTop"
+		| "width"
+		| "height"
 	>,
-	win: Pick<WindowProps, "actualInnerWidth" | "outerHeight">,
 ): ExtendedDisplayResult {
-	if (screen.availTop === 0 && screen.availLeft === 0) {
-		return {
-			kind: "primary",
-			title: "Primary display",
-			detail: "This window is on the primary display.",
-		};
-	}
-	if (screen.initialLeft >= screen.width) {
+	const { originLeft, originTop, initialLeft, initialTop, width, height } =
+		screen;
+	if (originLeft > 0) {
 		return {
 			kind: "right",
 			title: "Extended display on the right",
-			detail: `Probably on the right extended display. The primary display width is probably ${screen.availLeft}px.`,
+			detail: `This display starts at ${originLeft}px from the multi-screen origin.`,
 		};
 	}
-	if (Math.abs(screen.initialLeft) >= win.actualInnerWidth) {
+	if (originLeft < 0 || initialLeft < 0) {
 		return {
 			kind: "left",
 			title: "Extended display on the left",
 			detail: "Probably on the left extended display.",
 		};
 	}
-	if (
-		Math.sign(screen.availTop) === -1 &&
-		Math.abs(screen.initialTop) >= win.outerHeight
-	) {
+	if (originTop < 0 || initialTop < 0) {
 		return {
 			kind: "top",
 			title: "Extended display above",
 			detail: "Probably on the top extended display.",
 		};
 	}
-	if (screen.initialTop >= screen.height) {
+	if (originTop > 0) {
 		return {
 			kind: "bottom",
 			title: "Extended display below",
-			detail: `Probably on the bottom extended display. The primary display height is probably ${screen.availTop}px.`,
+			detail: `This display starts at ${originTop}px from the multi-screen origin.`,
+		};
+	}
+	if (initialLeft >= width) {
+		return {
+			kind: "right",
+			title: "Extended display on the right",
+			detail: `The window starts at ${initialLeft}px from the multi-screen origin.`,
+		};
+	}
+	if (initialTop >= height) {
+		return {
+			kind: "bottom",
+			title: "Extended display below",
+			detail: `The window starts at ${initialTop}px from the multi-screen origin.`,
 		};
 	}
 	return {
-		kind: "unknown",
-		title: "Display position unknown",
-		detail: "Could not determine which display this window is on.",
+		kind: "primary",
+		title: "Primary display",
+		detail: "This window is on the primary display.",
 	};
 }
 
@@ -168,6 +238,10 @@ export function positionKey(
 		ScreenProps,
 		| "availLeft"
 		| "availTop"
+		| "displayLeft"
+		| "displayTop"
+		| "originLeft"
+		| "originTop"
 		| "availWidth"
 		| "availHeight"
 		| "width"
@@ -182,6 +256,10 @@ export function positionKey(
 		win.devicePixelRatio,
 		screen.availLeft,
 		screen.availTop,
+		screen.displayLeft,
+		screen.displayTop,
+		screen.originLeft,
+		screen.originTop,
 		screen.availWidth,
 		screen.availHeight,
 		screen.width,

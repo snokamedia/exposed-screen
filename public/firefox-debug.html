@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	<title>Firefox extended display debug</title>
+	<style>
+		:root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+		body { margin: 2rem auto; max-width: 880px; padding: 0 1rem 3rem; line-height: 1.45; }
+		table { border-collapse: collapse; width: 100%; margin: 1rem 0 2rem; }
+		th, td { border: 1px solid #8886; padding: 0.45rem 0.65rem; text-align: left; overflow-wrap: anywhere; }
+		button { font: inherit; padding: 0.55rem 0.9rem; margin: 0 0.5rem 0.75rem 0; cursor: pointer; }
+		textarea { box-sizing: border-box; width: 100%; min-height: 16rem; font-family: ui-monospace, monospace; }
+		code { font-family: ui-monospace, monospace; }
+	</style>
+</head>
+<body>
+	<h1>Firefox extended display debug</h1>
+	<p>Open this page in Firefox, put the Firefox window fully on the right extended display, then move the pointer over the page once.</p>
+	<p>Press <strong>Copy JSON</strong> and paste the result back into the chat.</p>
+
+	<p>
+		<button id="copy" type="button">Copy JSON</button>
+		<button id="screen-details" type="button">Try Window Management API</button>
+		<span id="status" role="status"></span>
+	</p>
+
+	<h2>Live values</h2>
+	<table>
+		<thead><tr><th>Value</th><th>Result</th></tr></thead>
+		<tbody id="values"></tbody>
+	</table>
+
+	<h2>Candidate offsets</h2>
+	<table>
+		<thead><tr><th>Calculation</th><th>Result</th></tr></thead>
+		<tbody id="candidates"></tbody>
+	</table>
+
+	<h2>JSON</h2>
+	<textarea id="json" readonly aria-label="Debug JSON"></textarea>
+
+	<script>
+		const MISSING = "undefined";
+		const byId = (id) => document.getElementById(id);
+		const read = (object, key) => {
+			try {
+				return key in object ? object[key] : MISSING;
+			} catch {
+				return "error";
+			}
+		};
+		const finite = (value) => (typeof value === "number" && Number.isFinite(value) ? value : null);
+		const num = (object, key) => finite(read(object, key));
+
+		let lastPointer = null;
+		let screenDetailsResult = null;
+		let currentSnapshot = null;
+
+		function candidateOffsets(data) {
+			const screenLeft = num(window, "screenLeft") ?? num(window, "screenX");
+			const screenTop = num(window, "screenTop") ?? num(window, "screenY");
+			const availLeft = num(screen, "availLeft") ?? 0;
+			const availTop = num(screen, "availTop") ?? 0;
+			const displayLeft = num(screen, "left");
+			const displayTop = num(screen, "top");
+			const firefoxOriginX = displayLeft === null ? null : displayLeft + availLeft;
+			const firefoxOriginY = displayTop === null ? null : displayTop + availTop;
+			const localX = screenLeft === null ? null : screenLeft >= 0 && screenLeft < screen.width ? screenLeft : screenLeft - availLeft;
+			const localY = screenTop === null ? null : screenTop >= 0 && screenTop < screen.height ? screenTop : screenTop - availTop;
+			return [
+				["screenLeft/screenX - availLeft", screenLeft === null ? null : screenLeft - availLeft],
+				["screenTop/screenY - availTop", screenTop === null ? null : screenTop - availTop],
+				["screen.left + screen.availLeft (Firefox origin x)", firefoxOriginX],
+				["screen.top + screen.availTop (Firefox origin y)", firefoxOriginY],
+				["screenLeft/screenX - (screen.left + screen.availLeft)", screenLeft === null || firefoxOriginX === null ? null : screenLeft - firefoxOriginX],
+				["screenTop/screenY - (screen.top + screen.availTop)", screenTop === null || firefoxOriginY === null ? null : screenTop - firefoxOriginY],
+				["Local when inside current screen width/height, otherwise subtract availLeft/availTop (x)", localX],
+				["Local when inside current screen width/height, otherwise subtract availLeft/availTop (y)", localY],
+				["screenLeft/screenX - screen.width", screenLeft === null ? null : screenLeft - screen.width],
+				["screenTop/screenY - screen.height", screenTop === null ? null : screenTop - screen.height],
+				["mozInnerScreenX value", data.window.mozInnerScreenX],
+				["mozInnerScreenY value", data.window.mozInnerScreenY],
+			];
+		}
+
+		function snapshot() {
+			const viewport = window.visualViewport;
+			return {
+				capturedAt: new Date().toISOString(),
+				url: location.href,
+				userAgent: navigator.userAgent,
+				window: {
+					screenX: read(window, "screenX"),
+					screenY: read(window, "screenY"),
+					screenLeft: read(window, "screenLeft"),
+					screenTop: read(window, "screenTop"),
+					mozInnerScreenX: read(window, "mozInnerScreenX"),
+					mozInnerScreenY: read(window, "mozInnerScreenY"),
+					innerWidth: read(window, "innerWidth"),
+					innerHeight: read(window, "innerHeight"),
+					outerWidth: read(window, "outerWidth"),
+					outerHeight: read(window, "outerHeight"),
+					devicePixelRatio: read(window, "devicePixelRatio"),
+				},
+				screen: {
+					width: read(screen, "width"),
+					height: read(screen, "height"),
+					availWidth: read(screen, "availWidth"),
+					availHeight: read(screen, "availHeight"),
+					availLeft: read(screen, "availLeft"),
+					availTop: read(screen, "availTop"),
+					left: read(screen, "left"),
+					top: read(screen, "top"),
+					colorDepth: read(screen, "colorDepth"),
+					pixelDepth: read(screen, "pixelDepth"),
+					orientation: screen.orientation ? read(screen.orientation, "type") : MISSING,
+				},
+				document: {
+					clientWidth: document.documentElement.clientWidth,
+					clientHeight: document.documentElement.clientHeight,
+				},
+				visualViewport: viewport ? {
+					width: viewport.width,
+					height: viewport.height,
+					offsetLeft: viewport.offsetLeft,
+					offsetTop: viewport.offsetTop,
+					scale: viewport.scale,
+				} : null,
+				lastPointer,
+				windowManagementApi: {
+					getScreenDetailsType: typeof window.getScreenDetails,
+					result: screenDetailsResult,
+				},
+			};
+		}
+
+		function renderTable(id, rows) {
+			const body = byId(id);
+			body.replaceChildren();
+			for (const [label, value] of rows) {
+				const row = document.createElement("tr");
+				const name = document.createElement("th");
+				const result = document.createElement("td");
+				name.textContent = label;
+				result.textContent = value === null || value === undefined ? "null" : String(value);
+				row.append(name, result);
+				body.append(row);
+			}
+		}
+
+		function update() {
+			currentSnapshot = snapshot();
+			const w = currentSnapshot.window;
+			const s = currentSnapshot.screen;
+			renderTable("values", [
+				["Captured at", currentSnapshot.capturedAt],
+				["User agent", currentSnapshot.userAgent],
+				["window.screenX", w.screenX],
+				["window.screenY", w.screenY],
+				["window.screenLeft", w.screenLeft],
+				["window.screenTop", w.screenTop],
+				["window.mozInnerScreenX", w.mozInnerScreenX],
+				["window.mozInnerScreenY", w.mozInnerScreenY],
+				["window.innerWidth x innerHeight", `${w.innerWidth} x ${w.innerHeight}`],
+				["window.outerWidth x outerHeight", `${w.outerWidth} x ${w.outerHeight}`],
+				["window.devicePixelRatio", w.devicePixelRatio],
+				["screen.width x screen.height", `${s.width} x ${s.height}`],
+				["screen.availWidth x availHeight", `${s.availWidth} x ${s.availHeight}`],
+				["screen.availLeft", s.availLeft],
+				["screen.availTop", s.availTop],
+				["screen.left", s.left],
+				["screen.top", s.top],
+				["screen.colorDepth / pixelDepth", `${s.colorDepth} / ${s.pixelDepth}`],
+				["screen.orientation.type", s.orientation],
+				["document client", `${currentSnapshot.document.clientWidth} x ${currentSnapshot.document.clientHeight}`],
+				["visualViewport", currentSnapshot.visualViewport ? `${currentSnapshot.visualViewport.width} x ${currentSnapshot.visualViewport.height} at ${currentSnapshot.visualViewport.offsetLeft}, ${currentSnapshot.visualViewport.offsetTop}` : "null"],
+				["last pointer screen", lastPointer ? `${lastPointer.screenX}, ${lastPointer.screenY}` : "none"],
+				["last pointer client", lastPointer ? `${lastPointer.clientX}, ${lastPointer.clientY}` : "none"],
+				["getScreenDetails type", currentSnapshot.windowManagementApi.getScreenDetailsType],
+			]);
+			renderTable("candidates", candidateOffsets(currentSnapshot));
+			byId("json").value = JSON.stringify(currentSnapshot, null, 2);
+		}
+
+		window.addEventListener("pointermove", (event) => {
+			lastPointer = {
+				clientX: event.clientX,
+				clientY: event.clientY,
+				screenX: event.screenX,
+				screenY: event.screenY,
+			};
+			update();
+		});
+		window.addEventListener("resize", update);
+		window.setInterval(update, 500);
+
+		byId("copy").addEventListener("click", async () => {
+			update();
+			const text = byId("json").value;
+			try {
+				await navigator.clipboard.writeText(text);
+				byId("status").textContent = "Copied.";
+			} catch {
+				byId("json").focus();
+				byId("json").select();
+				byId("status").textContent = "Select the JSON and copy it manually.";
+			}
+		});
+
+		byId("screen-details").addEventListener("click", async () => {
+			const status = byId("status");
+			if (typeof window.getScreenDetails !== "function") {
+				screenDetailsResult = "getScreenDetails is not available";
+				status.textContent = screenDetailsResult;
+				update();
+				return;
+			}
+			try {
+				const details = await window.getScreenDetails();
+				screenDetailsResult = {
+					screens: details.screens.map((item) => ({
+						availLeft: item.availLeft,
+						availTop: item.availTop,
+						availWidth: item.availWidth,
+						availHeight: item.availHeight,
+						width: item.width,
+						height: item.height,
+						left: item.left,
+						top: item.top,
+						isPrimary: item.isPrimary,
+						isInternal: item.isInternal,
+						label: item.label,
+					})),
+					currentScreen: details.currentScreen ? {
+						availLeft: details.currentScreen.availLeft,
+						availTop: details.currentScreen.availTop,
+						left: details.currentScreen.left,
+						top: details.currentScreen.top,
+						isPrimary: details.currentScreen.isPrimary,
+					} : null,
+				};
+				status.textContent = "Window Management API result captured.";
+			} catch (error) {
+				screenDetailsResult = String(error);
+				status.textContent = "Window Management API request failed.";
+			}
+			update();
+		});
+
+		update();
+	</script>
+</body>
+</html>

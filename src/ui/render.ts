@@ -67,7 +67,7 @@ export function initApp(): void {
 		win: ReturnType<typeof collectWindowProps>,
 		pred: ReturnType<typeof predictOs>,
 	): void {
-		const disp = detectExtendedDisplay(scr, win);
+		const disp = detectExtendedDisplay(scr);
 		setText("display-result-title", disp.title);
 		setText("display-result-detail", disp.detail);
 		setResultIcon("display-result-icon", DISPLAY_ICONS[disp.kind]);
@@ -142,8 +142,8 @@ export function initApp(): void {
 		if (diagram)
 			moveCrosshair(
 				diagram,
-				event.screenX - scr.availLeft,
-				event.screenY - scr.availTop,
+				event.screenX - scr.originLeft,
+				event.screenY - scr.originTop,
 			);
 	}
 

@@ -59,27 +59,30 @@
       </div>
     </section>
 
-    <section class="method" aria-label="How detection works">
-      <h2>How detection works</h2>
+    <section class="method" aria-label="What this demo shows">
+      <h2>What this demo shows</h2>
       <p>
-        Everything on this page is measured live in your browser. No user-agent
-        string is read, stored, or sent anywhere. The guesses below come purely
-        from screen and window geometry that any website can see.
+        This is a teaching demo, not an identification service. It reads screen
+        and window sizes in your browser and shows what a site could guess from
+        them. No user agent string is read, stored, or sent anywhere.
       </p>
       <ul>
         <li>
-          <strong>The diagram.</strong> The white box is your page viewport, the
+          <strong>The diagram.</strong> The black box is your page viewport, the
           blue band around it is the browser's own interface (address bar,
           toolbars, scrollbars), the green area is the space your operating
           system makes available to windows, and the orange edge is the strip
           the OS keeps for itself: the taskbar or dock.
         </li>
         <li>
-          <strong>Which display.</strong> When this window sits on a secondary
-          monitor, the browser reports the available area shifted away from the
-          origin. The size and direction of that shift tells us whether you are
-          on the primary display or an extended one to the left, right, above,
-          or below it.
+          <strong>Which display.</strong> Browsers expose the current display
+          origin in different ways. Firefox reports it through
+          <code>screen.left</code> and <code>screen.top</code>. Chromium reports
+          the available area origin through <code>availLeft</code> and
+          <code>availTop</code>. Subtracting that origin from the window
+          position leaves the window inside the current display. The sign and
+          size of the origin tell us whether the display sits to the left,
+          right, above, or below the origin.
         </li>
         <li>
           <strong>Which OS.</strong> The gap between the full screen height and
@@ -87,7 +90,8 @@
           or menu bar. Each operating system reserves a characteristic amount.
           A default Windows taskbar takes about 40 pixels, for example, so we
           match the measured gap against signatures recorded from real systems.
-          If nothing matches, we say so instead of guessing.
+          Resize the taskbar, move the dock, or hide a panel and the match
+          usually fails. The page then says Unknown OS.
         </li>
         <li>
           <strong>Virtual machines.</strong> A window with zero size, a window
@@ -97,11 +101,59 @@
         </li>
       </ul>
       <p>
-        These are heuristics, not proof: resized taskbars, auto-hidden docks,
-        display scaling, and unusual setups can all change the numbers. That is
-        exactly the point. This is what your setup looks like to every site
-        you visit.
+        These guesses are only as stable as the operating system interface
+        behind them. Move a taskbar, resize a dock, hide a panel, or change
+        scaling and the numbers change. That change is still a signal. A site
+        can learn from reserved pixels, panel position, display layout, and
+        scaling even when the OS name is wrong. Combined, those details can
+        narrow a setup down.
       </p>
+    </section>
+
+    <section class="method limitations" aria-label="Limitations">
+      <h2>Limitations</h2>
+      <ul>
+        <li>
+          <strong>Desktop windows only.</strong> Phones and tablets do not
+          expose the same screen and available-area properties, so these
+          readings do not apply there.
+        </li>
+        <li>
+          <strong>Exact pixel matches only.</strong> Windows 10, Windows 11,
+          and macOS have fixed reserved-height signatures. Changing panel size
+          or position can break a match. Linux, ChromeOS, Android, iOS,
+          auto-hidden docks, custom scaling, and browser zoom usually land on
+          Unknown OS. That miss is still fingerprint data. The measured
+          reserve, panel position, and display layout remain distinctive even
+          when the OS name is wrong.
+        </li>
+        <li>
+          <strong>Display placement is an estimate.</strong> Firefox uses
+          <code>screen.left</code> and <code>screen.top</code> for the current
+          display origin. Chromium uses <code>availLeft</code> and
+          <code>availTop</code>. If a browser exposes neither, the page
+          approximates the offset so the rectangles stay together. On macOS the
+          diagram also anchors the available area to the bottom, so side or
+          bottom dock layouts will not draw correctly.
+        </li>
+        <li>
+          <strong>VM detection is a guess.</strong> Odd window sizes and
+          virtual GPU names can flag real hardware. Custom VMs can pass
+          unnoticed.
+        </li>
+        <li>
+          <strong>Moves refresh once a second.</strong> Browsers fire no
+          reliable window-move event, so dragging between monitors can take
+          up to a second to register.
+        </li>
+        <li>
+          <strong>The cursor freezes outside the page.</strong> The page
+          receives pointer events only over the black viewport. Over the
+          browser toolbar, taskbar, dock, another app, or outside the
+          window, no events arrive, so the marker stays at the last point
+          inside.
+        </li>
+      </ul>
     </section>
   </main>
 

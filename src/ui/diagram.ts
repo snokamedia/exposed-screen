@@ -36,9 +36,8 @@ export function computeDiagramGeometry(
 	const s = scale || 5;
 	// Screen-local frame (legacy "Extended Display Compensation"): the screen
 	// sits at the origin with avail nested inside it, and the window is placed
-	// by its compensation offset (position relative to the avail origin).
-	// Virtual-desktop coords (availLeft/availTop/initialLeft) must NOT be used
-	// directly here, or the boxes detach on extended displays.
+	// by its compensation offset. compLeft/compTop subtract the resolved
+	// current display origin, which differs between Firefox and Chromium.
 	const availY = alignAvailEnd ? scr.height - scr.availHeight : 0;
 	const outer: DiagramRect = {
 		x: scr.compLeft,

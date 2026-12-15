@@ -8,7 +8,20 @@ test("app renders without errors", async ({ page }) => {
 	});
 	await page.goto("/");
 	await expect(page.locator("h1")).toContainText("Web-exposed Screen Profiler");
-	await expect(page.locator(".method")).toContainText("How detection works");
+	await expect(page.locator(".method").first()).toContainText(
+		"What this demo shows",
+	);
+	await expect(page.locator(".method").first()).toContainText("teaching demo");
+	await expect(page.locator(".limitations")).toContainText(
+		"cursor freezes outside",
+	);
+	await expect(page.locator(".limitations")).toContainText(
+		"Desktop windows only",
+	);
+	await expect(page.locator(".limitations")).toContainText(
+		"That miss is still fingerprint data",
+	);
+	await expect(page.locator(".limitations")).toContainText("screen.left");
 	await expect(page.locator("#screen-diagram")).toBeVisible();
 	await expect(page.locator("#display-result-title")).not.toHaveText(
 		"Analyzing…",

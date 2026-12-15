@@ -7,6 +7,7 @@ import {
 	isVmRenderer,
 	positionKey,
 	predictOs,
+	resolveDisplayOrigin,
 } from "../../src/probes/heuristics.js";
 
 describe("heuristics", () => {
@@ -23,35 +24,79 @@ describe("heuristics", () => {
 	});
 
 	it("detects primary display", () => {
-		const r = detectExtendedDisplay(
-			{
-				availTop: 0,
-				availLeft: 0,
-				initialLeft: 0,
-				initialTop: 0,
-				width: 1920,
-				height: 1080,
-			},
-			{ actualInnerWidth: 1920, outerHeight: 1080 },
-		);
+		const r = detectExtendedDisplay({
+			originLeft: 0,
+			originTop: 0,
+			initialLeft: 0,
+			initialTop: 0,
+			width: 1920,
+			height: 1080,
+		});
 		expect(r.kind).toBe("primary");
 		expect(r.title).toBe("Primary display");
 		expect(r.detail).toContain("primary display");
 	});
 
 	it("detects right extended display", () => {
-		const r = detectExtendedDisplay(
-			{
-				availTop: 0,
-				availLeft: 1920,
-				initialLeft: 1920,
-				initialTop: 0,
-				width: 1920,
-				height: 1080,
-			},
-			{ actualInnerWidth: 1920, outerHeight: 1080 },
-		);
+		const r = detectExtendedDisplay({
+			originLeft: 2560,
+			originTop: 0,
+			initialLeft: 3017,
+			initialTop: 79,
+			width: 1920,
+			height: 1080,
+		});
 		expect(r.kind).toBe("right");
+		expect(r.detail).toContain("2560px");
+	});
+
+	it("resolves Firefox display origin from screen.left plus local avail inset", () => {
+		const origin = resolveDisplayOrigin({
+			initialLeft: 3017,
+			initialTop: 79,
+			outerWidth: 1253,
+			outerHeight: 883,
+			width: 1920,
+			height: 1080,
+			availLeft: 0,
+			availTop: 0,
+			displayLeft: 2560,
+			displayTop: 0,
+		});
+		expect(origin).toEqual({ originLeft: 2560, originTop: 0 });
+	});
+
+	it("resolves Chromium global avail origin without screen.left", () => {
+		const origin = resolveDisplayOrigin({
+			initialLeft: 3017,
+			initialTop: 79,
+			outerWidth: 1253,
+			outerHeight: 883,
+			width: 1920,
+			height: 1080,
+			availLeft: 2560,
+			availTop: 0,
+			displayLeft: null,
+			displayTop: null,
+		});
+		expect(origin).toEqual({ originLeft: 2560, originTop: 0 });
+	});
+
+	it("approximates origin when no display origin is exposed", () => {
+		const origin = resolveDisplayOrigin({
+			initialLeft: 3017,
+			initialTop: 79,
+			outerWidth: 1253,
+			outerHeight: 883,
+			width: 1920,
+			height: 1080,
+			availLeft: 0,
+			availTop: 0,
+			displayLeft: null,
+			displayTop: null,
+		});
+		expect(origin.originLeft).toBe(2350);
+		expect(origin.originTop).toBe(0);
 	});
 
 	it("predicts Windows and macOS", () => {
@@ -94,6 +139,10 @@ describe("heuristics", () => {
 		const scr = {
 			availLeft: 0,
 			availTop: 0,
+			displayLeft: null,
+			displayTop: null,
+			originLeft: 0,
+			originTop: 0,
 			availWidth: 1920,
 			availHeight: 1040,
 			width: 1920,
@@ -105,5 +154,7 @@ describe("heuristics", () => {
 		expect(positionKey(win, scr)).toBe(base);
 		expect(positionKey(win, { ...scr, initialLeft: 1920 })).not.toBe(base);
 		expect(positionKey(win, { ...scr, availLeft: 1920 })).not.toBe(base);
+		expect(positionKey(win, { ...scr, displayLeft: 1920 })).not.toBe(base);
+		expect(positionKey(win, { ...scr, originLeft: 1920 })).not.toBe(base);
 	});
 });

@@ -25,10 +25,14 @@ export interface ScreenProps {
 	screenWidthdiff: number;
 	initialLeft: number;
 	initialTop: number;
-	availLeft: number;
+	availLeft: number | null;
 	compLeft: number;
-	availTop: number;
+	availTop: number | null;
 	compTop: number;
+	displayLeft: number | null;
+	displayTop: number | null;
+	originLeft: number;
+	originTop: number;
 	colorDepth: number;
 	pixelDepth: number;
 	orientation: string;
